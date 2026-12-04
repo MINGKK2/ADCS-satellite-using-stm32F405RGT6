@@ -5,6 +5,9 @@
 **/.settings/
 **/EWARM/
 **/__pycache__/
+**/.venv/
+ground-control/app/ground/captures/
+ground-control/app/ground/logs/
 *.pyc
 *.exe
 *.o

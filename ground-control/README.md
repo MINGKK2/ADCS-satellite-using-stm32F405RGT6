@@ -1,12 +1,7 @@
-# Ground Control — khu vực chờ source
+# Ground Control
 
-Thư mục này dành cho nhóm phụ trách Ground Control (GC). **Chưa đưa source GC vào đợt công bố STM32 này.** Viewer thử nghiệm cũ đã được dọn khỏi cây tệp hiện tại để người phụ trách nhập đúng bản GC cần bàn giao.
+Mã ứng dụng Ground Control nằm trong [`app/`](app/README.md). Source được lấy từ file `satellite_real (2) (1).zip` do nhóm cung cấp ngày 04/12/2026. Đây là bản source trong ZIP, chưa xác nhận tương thích với bản cFS đang chạy trên Pi hoặc firmware STM32 hiện tại.
 
-Khi nhận source, người phụ trách bổ sung:
+Thư mục `app/ground/` chứa FastAPI, trang HTML/CSS/JavaScript, bộ nhận ảnh UDP và các dependency. `app/run_real.bat` chạy với Pi thật, `app/run_sim.bat` chạy cùng `app/tools/udp_pi_sim.py` để mô phỏng. File ZIP còn có `.venv`, ảnh nhận, log telemetry và một gateway vệ tinh cũ; các thành phần đó không được nhập vào Ground Control.
 
-1. Mã nguồn, dependency/lockfile, cách chạy và build trên máy mới; không commit `.venv`, `node_modules`, file sinh ra hoặc khóa bí mật.
-2. Sơ đồ kiến trúc GC, màn hình và luồng lệnh/telemetry, cấu hình mạng/cổng, hướng dẫn demo và khắc phục lỗi kết nối.
-3. Đặc tả giao thức thực tế ở từng đoạn GC ↔ Pi/cFS ↔ STM32, bao gồm framing, mã hóa, quản lý khóa, lệnh ảnh và kiểm thử tương thích. Cấu trúc UART trực tiếp của STM32 hiện được ghi trong [`firmware/PROTOCOL.md`](../firmware/PROTOCOL.md); không suy ra UDP/cFS từ CSV đó.
-4. Ảnh chụp giao diện, bản quyền asset, kết quả test, phiên bản tương ứng và người bảo trì.
-
-Đề xuất đặt ứng dụng trong `ground-control/src/` và tài liệu trong `ground-control/docs/`, hoặc giữ layout gốc của ứng dụng nếu đã có hệ build; cập nhật README này khi bàn giao.
+Để chạy trên Windows, tạo môi trường ảo trong `app/`, cài `app/ground/requirements.txt`, rồi dùng một trong hai file `.bat`. Xem [hướng dẫn ứng dụng](app/README.md) về cổng mạng, khóa ảnh và các giới hạn của bản bàn giao.

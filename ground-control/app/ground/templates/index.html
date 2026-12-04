@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trạm mặt đất vệ tinh</title>
+<link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+<header>
+  <h1>🛰️ Trạm mặt đất vệ tinh</h1>
+  <div class="status">
+    <span id="mode-badge" class="badge" title="Nguồn telemetry UDP">--</span>
+    <span id="uptime" class="muted" title="Thời gian hoạt động">T+00:00:00</span>
+    <span id="conn" class="dot"></span><span id="conn-text">Đang kết nối…</span>
+    <span id="ping" class="muted" title="Tốc độ nhận telemetry UDP">-- Hz</span>
+    <span id="clock"></span>
+  </div>
+</header>
+<div id="alerts" class="alerts" role="alert"></div>
+
+<main>
+  <!-- ===================== CỘT TRÁI: DỮ LIỆU ===================== -->
+  <div class="col">
+    <section class="panel cam">
+  <h2>Camera quang học
+    <span class="tools">
+      <button class="ghost sm" data-act="capture">
+        📸 Gửi lệnh chụp ảnh
+      </button>
+    </span>
+  </h2>
+
+  <div style="padding: 70px 20px; text-align: center;">
+    <h3>Điều khiển camera qua WiFi</h3>
+    <p>Nhấn nút Chụp ảnh để gửi lệnh tới Raspberry Pi.</p>
+    <p>Ảnh JPEG sẽ được lưu trên Raspberry Pi.</p>
+  </div>
+</section>
+
+    <section class="panel">
+      <h2>Telemetry <span class="tools"><span id="hint-pause" class="muted"></span><span class="muted">Bấm vào thẻ để phóng to ⤢</span></span></h2>
+      <div id="cards" class="grid"></div>
+    </section>
+
+    <section class="panel">
+      <h2>Quỹ đạo mặt đất</h2>
+      <canvas id="map" width="720" height="320"></canvas>
+      <p id="gps" class="muted"></p>
+    </section>
+  </div>
+
+  <!-- ===================== CỘT PHẢI: ĐIỀU KHIỂN ===================== -->
+  <div class="col">
+    <!-- ---------- TƯ THẾ ---------- -->
+    <section class="panel">
+      <h2>Điều khiển tư thế <span id="orient-state" class="tag">Ổn định</span></h2>
+      <div class="att">
+        <div class="scene"><div id="cube" class="cube">
+          <i class="f front">Trước</i><i class="f back">Sau</i><i class="f right">P</i>
+          <i class="f left">T</i><i class="f top">Trên</i><i class="f bottom">Dưới</i></div></div>
+
+        <div id="att-ctl" class="angles mode-rel">
+          <div class="seg" role="group" aria-label="Kiểu lệnh góc">
+            <button data-act="seg" data-seg="delta" class="on">Tương đối (±)</button>
+            <button data-act="seg" data-seg="absolute">Tuyệt đối</button>
+          </div>
+
+          <div class="chips rel-only" aria-label="Bước nhanh">
+            <span class="muted">Bước:</span>
+            <button class="chip" data-act="step" data-step="0.1">0.1°</button>
+            <button class="chip" data-act="step" data-step="0.5">0.5°</button>
+            <button class="chip" data-act="step" data-step="1">1°</button>
+            <button class="chip" data-act="step" data-step="2">2°</button>
+            <button class="chip" data-act="step" data-step="5">5°</button>
+            <button class="chip" data-act="step" data-step="10">10°</button>
+            <button class="chip" data-act="step" data-step="45">45°</button>
+            <button class="chip" data-act="step" data-step="90">90°</button>
+          </div>
+
+          <div class="axis" data-axis="roll">
+            <span class="name">Roll</span>
+            <span class="val"><b id="cur-roll">0.0</b>°<small>→ <span id="tgt-roll">0.0</span>°</small></span>
+            <input id="in-roll" type="number" value="1" step="any" aria-label="Góc Roll">
+            <span class="rel-only"><button class="ghost" data-act="axis" data-ax="roll" data-sign="-1">−</button><button class="ghost" data-act="axis" data-ax="roll" data-sign="1">+</button></span>
+            <span class="abs-only"><button data-act="axis" data-ax="roll" data-sign="1">Đặt</button></span>
+          </div>
+          <div class="axis" data-axis="pitch">
+            <span class="name">Pitch</span>
+            <span class="val"><b id="cur-pitch">0.0</b>°<small>→ <span id="tgt-pitch">0.0</span>°</small></span>
+            <input id="in-pitch" type="number" value="1" step="any" aria-label="Góc Pitch">
+            <span class="rel-only"><button class="ghost" data-act="axis" data-ax="pitch" data-sign="-1">−</button><button class="ghost" data-act="axis" data-ax="pitch" data-sign="1">+</button></span>
+            <span class="abs-only"><button data-act="axis" data-ax="pitch" data-sign="1">Đặt</button></span>
+          </div>
+          <div class="axis" data-axis="yaw">
+            <span class="name">Yaw</span>
+            <span class="val"><b id="cur-yaw">0.0</b>°<small>→ <span id="tgt-yaw">0.0</span>°</small></span>
+            <input id="in-yaw" type="number" value="1" step="any" aria-label="Góc Yaw">
+            <span class="rel-only"><button class="ghost" data-act="axis" data-ax="yaw" data-sign="-1">−</button><button class="ghost" data-act="axis" data-ax="yaw" data-sign="1">+</button></span>
+            <span class="abs-only"><button data-act="axis" data-ax="yaw" data-sign="1">Đặt</button></span>
+          </div>
+
+          <div class="btnrow">
+            <button class="accent" data-act="sendall">Gửi cả 3 trục</button>
+            <button class="accent" data-act="setattitude">SET_ATTITUDE</button>
+            <button class="danger" data-act="stop" title="Gửi TARGET = góc hiện tại">■ Dừng</button>
+            <button class="ghost" data-act="reset">Về 0°</button>
+          </div>
+          <p class="muted small">Nhập góc bất kỳ (1, 2, 0.5, −3…). Tương đối: cộng thêm/trừ đi.
+            Tuyệt đối: đặt thẳng tới góc đó (Roll/Yaw ±180°, Pitch ±90°).<br>
+            Phím tắt: <kbd>W</kbd>/<kbd>S</kbd> pitch · <kbd>A</kbd>/<kbd>D</kbd> roll · <kbd>Q</kbd>/<kbd>E</kbd> yaw · <kbd>Space</kbd> chụp ảnh · <kbd>Esc</kbd> dừng.</p>
+          <div class="cmdstat">
+            <div class="cmdstat-h">Trạng thái lệnh (UDP <span id="cmd-dest">--</span>)</div>
+            <pre id="cmd-status">Command: Waiting</pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ---------- ĐIỀU KHIỂN & THAM SỐ ---------- -->
+    <section class="panel">
+      <h2>Điều khiển &amp; tham số
+        <label class="tools chk"><input type="checkbox" id="confirm-on" checked> Xác nhận lệnh quan trọng</label>
+      </h2>
+
+      <details open class="grp">
+        <summary>Hiệu chuẩn</summary>
+        <div class="calib-layout">
+          <div class="calib-row">
+            <button data-act="calib" data-sensor="Roll" class="calib-btn">Calib Roll</button>
+            <button data-act="calib" data-sensor="Pitch" class="calib-btn">Calib Pitch</button>
+            <button data-act="calib" data-sensor="Yaw" class="calib-btn">Calib Yaw</button>
+          </div>
+          <div class="calib-row">
+            <button data-act="rawcmd" data-command="CAL_GYRO" class="ghost">CAL_GYRO</button>
+            <button data-act="rawcmd" data-command="CAL_MAG" class="ghost">CAL_MAG</button>
+          </div>
+          <div class="calib-row">
+            <button data-act="rawcmd" data-command="CAL_ACCEL_START" class="on">CAL_ACCEL_START</button>
+            <button data-act="rawcmd" data-command="CAL_ACCEL_CAPTURE" class="ghost">CAL_ACCEL_CAPTURE</button>
+            <button data-act="rawcmd" data-command="CAL_ACCEL_CANCEL" class="off">CAL_ACCEL_CANCEL</button>
+          </div>
+        </div>
+        <p id="calib" class="muted small">Giữ vệ tinh đứng yên khi hiệu chuẩn.</p>
+      </details>
+
+      <details open class="grp">
+        <summary>Bộ điều khiển PID &amp; trạng thái vận hành</summary>
+        <div class="control-grid">
+          <div>
+            <span class="inl">Cấu hình PID theo trục (áp dụng khi bấm PID ON)</span>
+            <div class="ctl">
+              <div class="pid-axis-row">
+                <button data-act="pid" data-axis="ROLL" data-enabled="ON" class="on">Roll ON</button>
+                <button data-act="pid" data-axis="ROLL" data-enabled="OFF" class="off">Roll OFF</button>
+              </div>
+              <div class="pid-axis-row">
+                <button data-act="pid" data-axis="PITCH" data-enabled="ON" class="on">Pitch ON</button>
+                <button data-act="pid" data-axis="PITCH" data-enabled="OFF" class="off">Pitch OFF</button>
+              </div>
+              <div class="pid-axis-row">
+                <button data-act="pid" data-axis="YAW" data-enabled="ON" class="on">Yaw ON</button>
+                <button data-act="pid" data-axis="YAW" data-enabled="OFF" class="off">Yaw OFF</button>
+              </div>
+            </div>
+          </div>
+          <div>
+            <span class="inl">PID cả ba trục</span>
+            <div class="ctl">
+              <button data-act="pid" data-axis="ALL" data-enabled="ON" class="on">PID ON</button>
+              <button data-act="pid" data-axis="ALL" data-enabled="OFF" class="off">PID OFF</button>
+            </div>
+          </div>
+          <div>
+            <span class="inl">Chế độ</span>
+            <div class="ctl">
+              <button data-act="rawcmd" data-command="MODE,WORKING" class="accent">WORKING</button>
+              <button data-act="rawcmd" data-command="MODE,CHARGING" class="accent">CHARGING</button>
+              <button data-act="rawcmd" data-command="ZERO_YAW" class="ghost">ZERO_YAW</button>
+            </div>
+          </div>
+          <div>
+            <span class="inl">Dừng khẩn cấp</span>
+            <div class="ctl">
+              <button data-act="rawcmd" data-command="ESTOP" class="danger">ESTOP</button>
+              <button data-act="rawcmd" data-command="ESTOP_CLEAR" class="ghost">ESTOP_CLEAR</button>
+            </div>
+          </div>
+        </div>
+      </details>
+
+      <details open class="grp">
+        <summary>Camera</summary>
+        <div class="ctl">
+          <button class="accent" data-act="capture">📸 Chụp ảnh</button>
+        </div>
+        <p id="camstat" class="muted small">Standby</p>
+      </details>
+
+      <details class="grp">
+        <summary>Ngưỡng cảnh báo</summary>
+        <div class="param"><label for="th-batt">Pin yếu dưới</label>
+          <input id="th-batt" type="number" min="5" max="50" step="1" value="20"><output>%</output></div>
+        <div class="param"><label for="th-temp">Nhiệt độ cao trên</label>
+          <input id="th-temp" type="number" min="25" max="60" step="1" value="35"><output>°C</output></div>
+        <div class="param"><label for="th-volt">Điện áp thấp dưới</label>
+          <input id="th-volt" type="number" min="8" max="12" step="0.1" value="11"><output>V</output></div>
+        <div class="ctl"><button class="ghost" data-act="defaults">Khôi phục mặc định</button></div>
+      </details>
+
+      <details class="grp">
+        <summary>Dữ liệu</summary>
+        <div class="ctl">
+          <button class="ghost" id="pause" data-act="pause">Tạm dừng biểu đồ</button>
+          <button class="ghost" data-act="csv">Xuất CSV telemetry</button>
+        </div>
+      </details>
+    </section>
+
+    <section class="panel">
+      <h2>Nhật ký thao tác &amp; lệnh
+        <span class="tools">
+          <span id="log-count" class="muted">0 dòng</span>
+          <button class="ghost sm" data-act="logcsv" title="Tải về máy file CSV của mục đang chọn">⬇ Xuất CSV</button>
+          <button class="ghost sm" data-act="logtxt" title="Tải về máy file .txt của mục đang chọn">⬇ .txt</button>
+          <button class="ghost sm" data-act="logclear" title="Xóa nhật ký của mục đang chọn">🗑 Xóa</button>
+        </span>
+      </h2>
+      <div class="seg logtabs" role="tablist" aria-label="Lọc nhật ký">
+        <button data-act="logtab" data-cat="all" class="on">Tất cả <i id="n-all">0</i></button>
+        <button data-act="logtab" data-cat="cmd">Lệnh gửi <i id="n-cmd">0</i></button>
+        <button data-act="logtab" data-cat="res">Kết quả <i id="n-res">0</i></button>
+        <button data-act="logtab" data-cat="ui">Thao tác <i id="n-ui">0</i></button>
+        <button data-act="logtab" data-cat="sys">Hệ thống <i id="n-sys">0</i></button>
+      </div>
+      <ul id="log" class="log"></ul>
+      <p class="muted small">Ghi lại mọi lệnh đã gửi, kết quả trả về (kèm độ trễ), thao tác trên giao diện và sự kiện hệ thống.
+        Nhật ký được lưu trong trình duyệt nên tải lại trang vẫn còn (tối đa 5000 dòng gần nhất).
+        Nút xuất tải về máy đúng mục đang chọn; chọn “Tất cả” để lấy toàn bộ.</p>
+    </section>
+
+    <section class="panel">
+      <h2>Ảnh đã chụp</h2>
+      <div id="gallery" class="gallery"><p class="muted">Chưa có ảnh. Bấm “Chụp ảnh” để lưu khung hình hiện tại.</p></div>
+    </section>
+  </div>
+</main>
+<div id="toast" class="toast"></div>
+
+<div id="zoom" class="zoom" hidden role="dialog" aria-modal="true" aria-labelledby="zoom-title">
+  <div class="zoom-box">
+    <div class="zoom-head">
+      <h3 id="zoom-title">--</h3>
+      <div class="seg" id="zoom-range" aria-label="Khoảng thời gian">
+        <button data-act="zrange" data-sec="60">1 phút</button>
+        <button data-act="zrange" data-sec="300" class="on">5 phút</button>
+        <button data-act="zrange" data-sec="900">15 phút</button>
+        <button data-act="zrange" data-sec="0">Tất cả</button>
+      </div>
+      <button class="ghost sm" data-act="zpng" title="Lưu biểu đồ thành ảnh PNG">⬇ PNG</button>
+      <button class="ghost sm" data-act="zclose" title="Đóng (Esc)">✕</button>
+    </div>
+    <div class="zoom-stats" id="zoom-stats"></div>
+    <div class="zoom-plot"><canvas id="zoom-cv"></canvas><div id="zoom-tip" class="zoom-tip" hidden></div></div>
+    <p class="muted small">Rê chuột lên biểu đồ để xem giá trị từng mẫu · Esc hoặc bấm ra ngoài để đóng.</p>
+  </div>
+</div>
+<script src="/static/js/main.js?v=5"></script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+fastapi
+uvicorn[standard]
+httpx
+websockets
+numpy
+opencv-python-headless
+cryptography
