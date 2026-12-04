@@ -11,3 +11,9 @@ Người phụ trách Pi tiếp tục bổ sung và xác minh:
 5. Sơ đồ khối, sơ đồ nối GPIO UART/nguồn/GND, ảnh lắp đặt, log kiểm thử và giấy phép thành phần.
 
 Source cFS nằm ở `raspberry-pi-3b/CFS/` đúng cấu trúc thư mục đầu vào; đừng chạy lệnh build từ README upstream mà chưa kiểm tra các thay đổi mission và cấu hình Pi của nhóm.
+
+## Script truyền ảnh từ Pi
+
+[`scripts/image_tx.py`](scripts/image_tx.py) và [`scripts/image_watch.py`](scripts/image_watch.py) được chép nguyên bản từ `/home/adcs1/` trên Pi 3B. Pi không có tệp tên `watch.py`; script theo dõi thực tế là `image_watch.py`. Script theo dõi đợi thư mục gói ảnh mới trong `/home/adcs1/camera_packets`, rồi gọi `image_tx.py` để gửi ảnh qua UDP tới Ground Control. `image_tx.py` dùng AES-GCM và yêu cầu biến môi trường `CAM_IMAGE_KEY` gồm 64 ký tự hex; khóa không nằm trong repository.
+
+Bản chép giữ nguyên đường dẫn `/home/adcs1/`, IP Ground Control `192.168.152.63` và cổng ảnh `5003` đang hard-code trong `image_watch.py`. Cần đối chiếu chúng với môi trường triển khai trước khi chạy ở Pi khác. Chưa kiểm thử truyền ảnh từ bản chép trong repository.
