@@ -12,7 +12,7 @@
 | Sơ đồ nối module, pin và nguồn | [hardware/README.md](hardware/README.md) |
 | Build, nạp DFU, bảo toàn hiệu chuẩn | [BUILD-AND-FLASH.md](BUILD-AND-FLASH.md) |
 | Telemetry CSV và lệnh điều khiển | [PROTOCOL.md](PROTOCOL.md) |
-| Mô hình 3D minh họa | [model-3d/README.md](model-3d/README.md) |
+| Mô hình 3D minh họa | [Mở trang xem 3D](model-3d/index.html) · [hướng dẫn](model-3d/README.md) |
 | Logic bốn quang trở CHARGING | [SUN-TRACKER-CHARGING.md](SUN-TRACKER-CHARGING.md) |
 
 ## Cấu trúc source

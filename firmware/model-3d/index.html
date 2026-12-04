@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mô hình 3D CubeSat ADCS</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #08121f; color: #eef5fc; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; }
+    header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem 1.5rem; border-bottom: 1px solid #28445b; }
+    h1 { font-size: 1.2rem; margin: 0; }
+    p { margin: .35rem 0 0; color: #b5c8d9; }
+    nav { display: flex; flex-wrap: wrap; gap: .5rem; }
+    button { padding: .6rem .8rem; color: #eef5fc; background: #15314a; border: 1px solid #57758d; border-radius: .4rem; cursor: pointer; }
+    button:hover, button:focus-visible { background: #225578; }
+    button:disabled { opacity: .5; cursor: wait; }
+    main { position: relative; flex: 1; min-height: 480px; background: radial-gradient(ellipse at 50% 40%, #193550, #08121f 72%); }
+    #scene, #scene canvas { width: 100%; height: 100%; display: block; }
+    #status { position: absolute; left: 1rem; bottom: 1rem; max-width: min(40rem, calc(100% - 2rem)); padding: .7rem 1rem; background: #061421d9; border: 1px solid #42647d; border-radius: .4rem; }
+    footer { padding: .7rem 1.5rem; border-top: 1px solid #28445b; color: #b5c8d9; font-size: .9rem; }
+  </style>
+  <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+</head>
+<body>
+  <header>
+    <div><h1>Mô hình 3D CubeSat ADCS</h1><p>Kéo để xoay góc nhìn · cuộn để phóng to/thu nhỏ</p></div>
+    <nav aria-label="Điều khiển mô hình">
+      <button id="reset" type="button">Đặt lại góc nhìn</button>
+      <button id="shell" type="button" aria-pressed="false" disabled>Nhìn bên trong</button>
+      <button id="axes" type="button" aria-pressed="true">Ẩn trục</button>
+    </nav>
+  </header>
+  <main>
+    <div id="scene" role="img" aria-label="Mô hình 3D CubeSat có thể xoay và phóng to"></div>
+    <div id="status" role="status">Đang tải mô hình 3D…</div>
+  </main>
+  <footer>Mesh minh họa; không phải CAD sản xuất. <a href="README.md" style="color:#91d9ff">Thông tin mô hình</a></footer>
+  <script type="module" src="viewer.js"></script>
+</body>
+</html>

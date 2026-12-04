@@ -10,6 +10,8 @@ Repository được chia theo ba phần để ba nhóm có thể công bố đ�
 
 STM32 đọc IMU, từ kế, cảm biến môi trường, điện và bốn quang trở; ước lượng tư thế bằng EKF, điều khiển ba bánh phản ứng và phát telemetry qua USB CDC/USART1. Chi tiết bản source hiện tại, pin, cách build và nạp, giao thức điều khiển nằm ở [trang STM32](firmware/README.md).
 
+Mô hình CubeSat có [trang xem 3D](firmware/model-3d/index.html) và [hướng dẫn mở bằng local HTTP server](firmware/model-3d/README.md).
+
 Ở gốc repository chỉ giữ `firmware/`, hai thư mục chờ bàn giao `ground-control/`, `raspberry-pi-3b/`, cùng `tools/` và `tests/` phục vụ firmware. Các bản build và tài liệu phiên bản cũ đã được dọn khỏi cây tệp hiện tại; nếu cần nghiên cứu lịch sử, xem commit Git trước đợt dọn dẹp.
 
 ## Phạm vi công bố và đóng góp
