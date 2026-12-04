@@ -1,5 +1,7 @@
 # Phần cứng và sơ đồ nối module STM32F405RGT6
 
+Danh mục linh kiện và số lượng dự kiến: [sheet Excel](BOM.xlsx) và [ghi chú BOM](BOM.md).
+
 Hai tờ A3 dưới đây là **hình nối module để báo cáo**, được lưu nguyên bản; chúng **chưa phải schematic/PCB CAD đã kiểm tra ERC, netlist, dòng nguồn và độ an toàn**. Tờ 1 ghi Raspberry Pi trên USART2, trong khi source hiện tại cấu hình **USART1 PA9/PA10 làm đường telemetry/lệnh** và **USART2 PA2/PA3 cho GPS**. Vì vậy **không đấu dây theo hai ảnh mà không đối chiếu lại với board và source**.
 
 - [Tờ 1 — MCU, cảm biến, UART, encoder](wiring/sheet-1-mcu-sensors.png)
