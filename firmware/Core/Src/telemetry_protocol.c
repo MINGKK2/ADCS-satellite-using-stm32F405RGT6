@@ -1,110 +1,78 @@
 #include "telemetry_protocol.h"
 #include "telemetry_uart.h"
-#include <float.h>
-#include <limits.h>
-#include <math.h>
+#include "usbd_cdc_if.h"
 #include <string.h>
-
-_Static_assert(sizeof(float) == 4 && FLT_RADIX == 2 && FLT_MANT_DIG == 24
-               && FLT_MAX_EXP == 128, "IEEE-754 float32 required");
-_Static_assert((TELEMETRY_SENSOR_MSG_ID & 0xF800U) == 0x0800U,
-               "CCSDS v1 telemetry MID must include a secondary header");
-_Static_assert(TELEMETRY_PAYLOAD_BIG_ENDIAN == 0 || TELEMETRY_PAYLOAD_BIG_ENDIAN == 1,
-               "Select one payload byte order");
+#include <limits.h>
+#include <stdio.h>
 
 static uint32_t last_tick;
-static uint16_t sequence;
-static uint8_t packet[TELEMETRY_PACKET_BYTES];
-
-static void put_be16(uint8_t *out, uint16_t value)
+static char line[256];
+/* CDC copies accepted data into its own TX buffer. Keep only the latest
+ * unsent sample while USB is busy/disconnected; never block UART. */
+static uint8_t usb_pending[256];
+static uint16_t usb_length;
+static void usb_flush(void)
 {
-  out[0] = (uint8_t)(value >> 8);
-  out[1] = (uint8_t)value;
+  if (usb_length && CDC_Transmit_FS(usb_pending, usb_length) == USBD_OK)
+    usb_length = 0U;
 }
-
-static void put_be32(uint8_t *out, uint32_t value)
+/* Integer fixed-point formatting avoids newlib-nano float printf dependency.
+ * Round magnitude to nearest (ties away from zero), suppress negative zero. */
+static int append(size_t *used, int64_t raw, uint32_t divisor,
+                  unsigned decimals, int valid, char delimiter)
 {
-  out[0] = (uint8_t)(value >> 24);
-  out[1] = (uint8_t)(value >> 16);
-  out[2] = (uint8_t)(value >> 8);
-  out[3] = (uint8_t)value;
-}
-
-static void put_float32(uint8_t *out, float value)
-{
-  uint32_t bits;
-  memcpy(&bits, &value, sizeof(bits));
-  for (unsigned i = 0; i < 4U; ++i)
-  {
-    unsigned shift = (TELEMETRY_PAYLOAD_BIG_ENDIAN ? 3U - i : i) * 8U;
-    out[i] = (uint8_t)(bits >> shift);
+  size_t available = sizeof(line) - *used;
+  int n;
+  if (!valid) n = snprintf(line + *used, available, "%s%c", decimals == 6U ? "20.000000" : decimals == 4U ? "20.0000" : "20.00", delimiter);
+  else {
+    uint64_t magnitude = (uint64_t)(raw < 0 ? -raw : raw);
+    magnitude = (magnitude + divisor / 2U) / divisor;
+    uint32_t scale = decimals == 6U ? 1000000U : decimals == 4U ? 10000U : 100U;
+    n = snprintf(line + *used, available, "%s%lu.%0*lu%c",
+        raw < 0 && magnitude ? "-" : "",
+        (unsigned long)(magnitude / scale), (int)decimals,
+        (unsigned long)(magnitude % scale), delimiter);
   }
+  if (n < 0 || (size_t)n >= available) return 0;
+  *used += (size_t)n;
+  return 1;
 }
-
-void TelemetryProtocol_Init(void)
-{
-  last_tick = 0U;
-  sequence = 0U;
-}
-
+void TelemetryProtocol_Init(void) { last_tick = 0U; usb_length = 0U; }
 void TelemetryProtocol_Service(const TelemetryData *s)
 {
-  if (!s || (uint32_t)(s->uptime_ms - last_tick) < TELEMETRY_PERIOD_MS) return;
+  usb_flush();
+  if (!s || (uint32_t)(s->uptime_ms-last_tick) < TELEMETRY_PERIOD_MS) return;
   last_tick = s->uptime_ms;
-
-  const int bmp_valid = (s->sv & 1U) != 0U;
-  const int ina_valid = (s->sv & 2U) != 0U;
-  const int aht_valid = (s->sv & 4U) != 0U;
-  const int gps_valid = s->gps_fix && s->gps_lat_e7 != INT32_MAX
-      && s->gps_lon_e7 != INT32_MAX
+  int bmp = (s->sv & 1U) != 0, ina = (s->sv & 2U) != 0;
+  int aht = (s->sv & 4U) != 0;
+  int gps = s->gps_fix && s->gps_lat_e7 != INT32_MAX && s->gps_lon_e7 != INT32_MAX
       && s->gps_lat_e7 >= -900000000 && s->gps_lat_e7 <= 900000000
       && s->gps_lon_e7 >= -1800000000 && s->gps_lon_e7 <= 1800000000;
-
-  /* Convert both temperatures to the same unit before averaging. Both sensors
-   * must be fresh/valid. Never silently replace a missing sensor with zero.
-   */
-  const float mean_temperature = bmp_valid && aht_valid
-      ? (float)(((double)s->bmp_centi_c / 100.0
-                 + (double)s->aht_milli_c / 1000.0) / 2.0)
-      : NAN;
-
-  /* Mission_SensorTlm payload order. The names of slots 5 and 9 come from
-   * the receiver: Voltage intentionally carries current; RemainingEnergy
-   * intentionally carries bus voltage. Missing/stale measurements are NaN.
-   */
-  const float values[10] = {
-    mean_temperature,                                                /* C */
-    bmp_valid ? (float)s->pressure_pa : NAN,                          /* Pa */
-    s->attitude_valid ? (float)s->angle[0] / 1000.0f : NAN,            /* deg */
-    s->attitude_valid ? (float)s->angle[1] / 1000.0f : NAN,            /* deg */
-    s->attitude_valid ? (float)s->angle[2] / 1000.0f : NAN,            /* deg */
-    ina_valid ? (float)s->current_ma10 / 10000.0f : NAN,              /* A */
-    bmp_valid ? (float)s->altitude_mm / 1000.0f : NAN,                 /* m */
-    gps_valid ? (float)((double)s->gps_lat_e7 / 10000000.0) : NAN,     /* deg */
-    gps_valid ? (float)((double)s->gps_lon_e7 / 10000000.0) : NAN,     /* deg */
-    ina_valid ? (float)s->voltage_mv / 1000.0f : NAN                  /* V */
-  };
-
-  put_be16(packet, (uint16_t)TELEMETRY_SENSOR_MSG_ID);
-  put_be16(packet + 2U, (uint16_t)(0xC000U | sequence)); /* unsegmented */
-  put_be16(packet + 4U, (uint16_t)(TELEMETRY_PACKET_BYTES - 7U));
-  put_be32(packet + 6U, s->uptime_ms / 1000U);
-  put_be16(packet + 10U,
-      (uint16_t)(((s->uptime_ms % 1000U) * 65536U) / 1000U));
-  for (unsigned i = 0; i < 10U; ++i)
-    put_float32(packet + TELEMETRY_HEADER_BYTES + 4U * i, values[i]);
-
-  /* The UART layer copies all 52 bytes into its own DMA queue storage. */
-  if (TelemetryUART_Send(packet, sizeof(packet), 0, 0U))
-    sequence = (uint16_t)((sequence + 1U) & 0x3FFFU);
+  /* Mean C = (BMP centi-C * 10 + AHT milli-C) / 2000.
+   * For two output decimals, divide the summed milli-C by 20. */
+  int64_t temperature_sum = (int64_t)s->bmp_centi_c * 10 + s->aht_milli_c;
+  size_t used = 0;
+  if (!append(&used, temperature_sum,20U,2U,bmp && aht,',')
+      || !append(&used,s->pressure_pa,1U,2U,bmp,',') /* Pa -> hPa */
+      || !append(&used,s->angle[0],10U,2U,s->attitude_valid,',')
+      || !append(&used,s->angle[1],10U,2U,s->attitude_valid,',')
+      || !append(&used,s->angle[2],10U,2U,s->attitude_valid,',')
+      || !append(&used,s->current_ma10,1U,4U,ina,',') /* A */
+      /* Relative altitude is the retained barometric estimate (boot origin
+       * zero), not a new pressure measurement at every 10-ms TX tick. */
+      || !append(&used,s->altitude_mm,10U,2U,1,',')
+      || !append(&used,s->gps_lat_e7,10U,6U,gps,',')
+      || !append(&used,s->gps_lon_e7,10U,6U,gps,',')
+      || !append(&used,s->voltage_mv,10U,2U,ina,'\r')) return;
+  if (used + 1U >= sizeof(line)) return;
+  line[used++] = '\n'; line[used] = 0;
+  (void)TelemetryUART_Send(line,used,0,0U);
+  memcpy(usb_pending, line, used);
+  usb_length = (uint16_t)used;
+  usb_flush();
 }
-
-uint8_t TelemetryProtocol_Event(const uint8_t *data, size_t length)
+uint8_t TelemetryProtocol_Event(const uint8_t *data,size_t length)
 {
-  /* RX commands and ESTOP remain functional. Suppress ALL outbound text:
-   * ACK/NACK, calibration messages, banners and legacy diagnostic records.
-   */
-  (void)data;
-  (void)length;
-  return 0U;
+  /* Only CSV sensor rows on TX; RX commands/ESTOP remain unchanged. */
+  (void)data; (void)length; return 0U;
 }

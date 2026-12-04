@@ -1,78 +1,25 @@
-# CubeSat ADCS — STM32F405RGT6
+# ADCS CubeSat — STM32F405RGT6
 
-Bản source hiện tại: **AXIS_FRAME_RP_UART_CFE10_V14**, build ngày **19/11/2026**.
-USART1 gửi gói nhị phân **52 byte** mỗi **50 ms**, ở **115200 baud / 8N1**.
-Bản build mới đã qua kiểm thử phần mềm và kiểm tra vùng Flash hiệu chuẩn;
-**chưa nạp hoặc xác minh UART/cFE trên phần cứng**.
+Repository được chia theo ba phần để ba nhóm có thể công bố độc lập. **Đợt này chỉ hoàn thiện tài liệu và mã STM32**. Hai thư mục Ground Control và Raspberry Pi 3B là khung tiếp nhận; chưa chứa source của hai hệ đó.
 
-## Dữ liệu telemetry
+| Phần | Thư mục | Tình trạng |
+| --- | --- | --- |
+| Vi điều khiển ADCS | [`firmware/`](firmware/README.md) | Source STM32CubeIDE, tài liệu, sơ đồ nối module và dữ liệu mô hình 3D |
+| Trạm mặt đất | [`ground-control/`](ground-control/README.md) | Khung bàn giao, chưa nhập source GC |
+| Máy tính vệ tinh | [`raspberry-pi-3b/`](raspberry-pi-3b/README.md) | Khung bàn giao, chưa nhập source Pi/cFS |
 
-Payload có đúng 10 float32 theo thứ tự:
+STM32 đọc IMU, từ kế, cảm biến môi trường, điện và bốn quang trở; ước lượng tư thế bằng EKF, điều khiển ba bánh phản ứng và phát telemetry qua USB CDC/USART1. Chi tiết bản source hiện tại, pin, cách build và nạp, giao thức điều khiển nằm ở [trang STM32](firmware/README.md).
 
-| Trường phía nhận | Dữ liệu gửi | Đơn vị |
-|---|---|---|
-| Temperature | (BMP280 + AHT30) / 2, sau khi đổi cùng đơn vị | °C |
-| Pressure | BMP280 | Pa |
-| Roll | EKF | độ |
-| Pitch | EKF | độ |
-| Yaw | EKF | độ |
-| Voltage | **Dòng điện INA219** | **A** |
-| RelativeAltitude | Độ cao tương đối BMP280 | m |
-| Latitude | GPS | độ |
-| Longitude | GPS | độ |
-| RemainingEnergy | **Điện áp bus INA219** | **V** |
+Các thư mục cũ `viewer/`, `radio/`, `docs/`, `tests/`, `tools/`, `artifacts/` vẫn giữ nguyên để không làm gãy đường dẫn và lịch sử kiểm thử. **`viewer/` không phải source Ground Control mới; `radio/` không phải source Pi 3B.** Nhiều tài liệu và artifact ở đó thuộc các phiên bản trước, xem nhãn phiên bản trước khi sử dụng. Bản README V14 trước đây được lưu trong [`docs/history/README-V14-20261119.md`](docs/history/README-V14-20261119.md).
 
-Nhiệt độ chỉ hợp lệ khi cả hai cảm biến còn hợp lệ và không quá hạn.
-Thiếu dữ liệu gửi IEEE-754 NaN. UART TX không xen ACK/NACK, CAL, banner hoặc
-diagnostic; RX và ESTOP vẫn giữ luồng xử lý hiện có.
+## Phạm vi công bố và đóng góp
 
-**Cấu hình header chưa được đối chiếu mission phía nhận:** mặc định CCSDS v1,
-primary header 6 byte và time 6 byte, Message ID tạm **0x0881**, payload
-**little-endian**. Timestamp dùng uptime STM32, không phải thời gian cFE đã đồng bộ.
-Chi tiết byte offset, các macro cấu hình và phạm vi kiểm chứng nằm trong
-[đặc tả UART V14](docs/UART-CFE10-V14.md).
+- Tài liệu STM32 mô tả source được rà soát trong đợt cập nhật này; kiểm tra commit đang checkout và artifact build trước khi dùng. Tài liệu không tự nhận đó là một release đã nạp trên phần cứng.
+- Sơ đồ điện trong `firmware/hardware/wiring/` là **bản vẽ nối module để báo cáo**, chưa phải PCB/schematic chế tạo đã thẩm định. Mô hình 3D là mesh hiển thị, không phải file CAD có thể sản xuất.
+- Người phụ trách GC và Pi sẽ thêm source vào đúng thư mục của mình sau; xem checklist trong từng README. Không copy code GC/Pi từ máy cá nhân vào repository trong đợt này.
 
-## Source và artifact
+## Bắt đầu
 
-- `firmware/`: project CubeIDE đầy đủ; gồm baseline V13 đang dùng trên máy
-  và thay đổi serializer V14. GPS trên USART2 PA2/PA3, 115200 baud.
-- `artifacts/stm32-v14/`: ELF, BIN, HEX, map và manifest SHA-256 của lần build V14.
-- `tests/test-cfe-protocol.c`: kiểm tra framing, thứ tự/đơn vị, trung bình nhiệt độ,
-  NaN, sequence/tick wrap, queue rejection và không có event TX.
-- `tools/test-current-uart.ps1`: kiểm thử serializer hai byte order, UART DMA,
-  ESTOP và journal hiệu chuẩn.
-- `viewer/`: giao diện Web Serial giải mã gói binary V14, hiển thị 10 trường,
-  mô hình 3D theo Roll/Pitch/Yaw và gửi 12 nhóm lệnh ASCII. Xem
-  [hướng dẫn viewer](viewer/README.md).
-- `radio/`: cầu radio theo dòng text của các bản trước,
-  **chưa chuyển sang truyền nguyên gói binary V14**.
-
-Bridge/parser cũ không được coi là tương thích. Muốn dùng V14 qua radio cần đường
-truyền byte nguyên vẹn hoặc parser binary theo header/length ở phía nhận.
-Không có thay đổi firmware ESP32 hoặc chức năng nạp không dây trong bản này.
-
-## Build và kiểm thử
-
-Import `firmware` vào STM32CubeIDE, Build Debug lần đầu để sinh makefile, sau đó:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File tools/build-stable.ps1
-powershell -ExecutionPolicy Bypass -File tools/test-current-uart.ps1
-python tools/check-calibration-elf.py firmware/Debug/STM32CubeIDE.elf
-```
-
-Công cụ build: CubeIDE 2.1.1 / GNU ARM 14.3.rel1; kiểm thử host dùng GCC.
-Script build tái tạo BIN/HEX từ ELF. Giữ linker
-`STM32F405RGTX_FLASH_CAL.ld`: sector 11 được dành cho hiệu chuẩn.
-Không mass erase nếu cần giữ journal; chưa có thao tác flash trong lần phát hành này.
-
-## Nền điều khiển và lịch sử
-
-Baseline được đồng bộ từ project đang build tại máy, không lấy lại cấu hình V9.
-Roll/Pitch: Kp = 28/2,4, Ki = 5, Kd = 8. Yaw: Kp = 9, Ki = 3,5, Kd = 8.
-Các giá trị này không được khẳng định là bộ gain đã tuning hoàn tất.
-Encoder một kênh đo độ lớn RPM; PID tư thế xuất PWM trực tiếp, mặc định OFF sau boot.
-
-[README V9](docs/README-V9.md), các tài liệu V9/V4 và artifact cũ là lịch sử.
-`tools/test-stable.ps1` và các test parser/protocol dạng text cũ phục vụ baseline
-lịch sử, không phải bộ kiểm thử giao thức V14.
+1. Đọc [hướng dẫn STM32](firmware/README.md) và [sơ đồ chân/phần cứng](firmware/hardware/README.md).
+2. Import `firmware/` vào STM32CubeIDE; build theo [BUILD-AND-FLASH.md](firmware/BUILD-AND-FLASH.md).
+3. Đối chiếu [giao thức CSV và lệnh](firmware/PROTOCOL.md) với thiết bị nhận trước khi chạy motor.

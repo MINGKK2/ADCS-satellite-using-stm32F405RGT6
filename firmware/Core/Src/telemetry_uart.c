@@ -25,7 +25,7 @@ static void urgent_byte(uint8_t b) {
   if(b=='\r')return;
   if(b=='\n'){
     urgent_line[urgent_length]=0;
-    if(!urgent_discard && (!strcmp(urgent_line,"ESTOP") || !strcmp(urgent_line,"EMERGENCY_STOP"))){
+    if(!urgent_discard && (!strcmp(urgent_line,"ESTOP") || !strcmp(urgent_line,"ESTOP=1") || !strcmp(urgent_line,"EMERGENCY_STOP"))){
       estop_pending=1;TelemetryUART_EstopIRQ();
     }
     urgent_length=0;urgent_discard=0;return;

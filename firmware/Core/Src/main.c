@@ -38,6 +38,7 @@
 #include "axis_frame.h"
 #include "gps_receiver.h"
 #include "gps_uart.h"
+#include "sun_tracker.h"
 /* USER CODE END Includes */
 /* Private typedef -----------------------------------------------------------*/
 /* USER CODE BEGIN PTD */
@@ -129,6 +130,12 @@ static void Calibration_Save(uint32_t measured_flags);
 #define AHT30_MEASUREMENT_TIME_MS 85U
 
 #define CONTROL_PERIOD_MS     5U
+#define SUN_SAMPLE_PERIOD_MS  50U
+/* Measured divider polarity: brighter LDR produces a lower ADC code. */
+#define SUN_BRIGHTER_HIGH     0
+#define SUN_ERROR_DEADBAND    0.05f
+#define SUN_STEP_DEG          0.12f
+#define SUN_TRAVEL_DEG        30.0f
 #define ENCODER_CONTROL_PERIOD_MS 50U
 #define MAG_UPDATE_PERIOD_MS  20U
 #define MAG_CALIBRATION_TIME_MS 20000U
@@ -136,6 +143,7 @@ static void Calibration_Save(uint32_t measured_flags);
 #define INA219_UPDATE_PERIOD_MS  100U
 #define AHT30_UPDATE_PERIOD_MS  2000U
 #define OPTIONAL_I2C_TIMEOUT_MS 3U
+#define ENV_RETRY_PERIOD_MS     2000U
 
 #define MOTOR_PWM_TOP         255U
 #define MOTOR_TIMER_PSC       15U
@@ -424,6 +432,7 @@ static uint32_t last_bmp280_tick = 0U;
 static uint32_t last_ina219_tick = 0U;
 static uint32_t last_aht30_tick = 0U;
 static uint32_t last_env_sample_ms[3]={0};
+static uint32_t last_bmp280_retry_tick, last_aht30_retry_tick;
 static int32_t motor_command[MOTOR_AXIS_COUNT] = {0, 0, 0};
 static int32_t requested_motor_command[MOTOR_AXIS_COUNT] = {0, 0, 0};
 static float wheel_rpm_limit[MOTOR_AXIS_COUNT] = {4800.0f, 4800.0f, 4800.0f};
@@ -436,6 +445,7 @@ static uint32_t control_pause_until_ms=0U;
 static uint8_t control_timing_paused=0U;
 static uint8_t pending_pid_axis = MOTOR_AXIS_COUNT;
 static uint8_t pending_pid_enable = 0U;
+static uint8_t pending_pid_vector[3];
 static volatile uint8_t emergency_stop = 0U;
 static uint8_t motor_initialized=0U;
 static uint8_t app_busy=0U;
@@ -445,6 +455,10 @@ static int16_t last_imu_raw[6];
 static uint32_t control_actual_dt_us,control_late;
 static TelemetryData telemetry_data;
 static SystemMode_t system_mode = SYSTEM_MODE_WORKING;
+static uint16_t sun_filtered_adc[4]; /* PC0, PC1, PC2, PC3 */
+static uint32_t last_sun_sample_ms;
+static float sun_origin_roll_deg, sun_origin_pitch_deg;
+static uint8_t sun_filter_ready, sun_valid, sun_origin_ready;
 static ControlMode_t control_mode = CONTROL_MODE_ATTITUDE;
 static uint32_t last_heading_update_ms=0U;
 static uint32_t clean_heading_samples=0U;
@@ -541,6 +555,93 @@ static float WrapAngle180(float angle)
     angle += 360.0f;
   }
   return angle;
+}
+
+static void SunTracker_InitAdc(void)
+{
+  GPIO_InitTypeDef pins = {0};
+  __HAL_RCC_GPIOC_CLK_ENABLE();
+  pins.Pin = GPIO_PIN_0 | GPIO_PIN_1 | GPIO_PIN_2 | GPIO_PIN_3;
+  pins.Mode = GPIO_MODE_ANALOG;
+  pins.Pull = GPIO_NOPULL;
+  HAL_GPIO_Init(GPIOC, &pins);
+  __HAL_RCC_ADC1_CLK_ENABLE();
+  /* APB2 / 8, one 12-bit software-triggered conversion at a time. Long
+   * sample time tolerates the relatively high impedance of LDR dividers. */
+  ADC->CCR = (ADC->CCR & ~ADC_CCR_ADCPRE) | ADC_CCR_ADCPRE;
+  ADC1->CR1 = 0U;
+  ADC1->CR2 = 0U;
+  ADC1->SMPR1 = 0xFFFU; /* ADC1_IN10..13 = PC0..PC3, 480 cycles each. */
+  ADC1->SQR1 = 0U;
+  ADC1->CR2 = ADC_CR2_ADON;
+}
+
+static uint8_t SunTracker_ReadAdc(uint16_t adc[4])
+{
+  for (unsigned i = 0U; i < 4U; i++) {
+    ADC1->SQR3 = 10U + i;
+    ADC1->SR = 0U;
+    ADC1->CR2 |= ADC_CR2_SWSTART;
+    uint32_t started = HAL_GetTick();
+    while ((ADC1->SR & ADC_SR_EOC) == 0U) {
+      if ((uint32_t)(HAL_GetTick() - started) >= 2U) return 0U;
+    }
+    adc[i] = (uint16_t)(ADC1->DR & 0xFFFU);
+  }
+  return 1U;
+}
+
+static void SunTracker_Enter(uint32_t now)
+{
+  sun_filter_ready = sun_valid = 0U;
+  sun_origin_ready = (uint8_t)(fusion_status == HAL_OK);
+  last_sun_sample_ms = now - SUN_SAMPLE_PERIOD_MS;
+  sun_origin_roll_deg = attitude_ekf.roll_deg;
+  sun_origin_pitch_deg = attitude_ekf.pitch_deg;
+  roll_control.setpoint_deg = attitude_ekf.roll_deg;
+  pitch_control.setpoint_deg = attitude_ekf.pitch_deg;
+  yaw_control.setpoint_deg = attitude_ekf.yaw_deg;
+  roll_control.integral = pitch_control.integral = yaw_control.integral = 0.0f;
+}
+
+static void SunTracker_Update(uint32_t now)
+{
+  if (system_mode != SYSTEM_MODE_CHARGING) return;
+  if (fusion_status != HAL_OK) {
+    sun_valid = sun_origin_ready = 0U;
+    return;
+  }
+  if (!sun_origin_ready) SunTracker_Enter(now);
+  if (
+      (uint32_t)(now - last_sun_sample_ms) < SUN_SAMPLE_PERIOD_MS) return;
+  last_sun_sample_ms = now;
+  uint16_t raw[4];
+  if (!SunTracker_ReadAdc(raw)) { sun_valid = 0U; return; }
+  for (unsigned i = 0U; i < 4U; i++) {
+    sun_filtered_adc[i] = sun_filter_ready
+        ? (uint16_t)((3U * sun_filtered_adc[i] + raw[i] + 2U) / 4U)
+        : raw[i];
+  }
+  sun_filter_ready = 1U;
+  float roll_error, pitch_error;
+  sun_valid = (uint8_t)SunTracker_Errors(sun_filtered_adc, SUN_BRIGHTER_HIGH,
+                                          &roll_error, &pitch_error);
+  if (!sun_valid || emergency_stop || fusion_status != HAL_OK) return;
+  /* Update both targets in one sample. Positive image-right/up is assumed
+   * to match positive Roll/Pitch on the assembled spacecraft. */
+  if (fabsf(roll_error) > SUN_ERROR_DEADBAND) {
+    float relative = WrapAngle180(roll_control.setpoint_deg - sun_origin_roll_deg);
+    relative = ClampFloat(relative + SUN_STEP_DEG * roll_error,
+                          -SUN_TRAVEL_DEG, SUN_TRAVEL_DEG);
+    roll_control.setpoint_deg = WrapAngle180(sun_origin_roll_deg + relative);
+  }
+  if (fabsf(pitch_error) > SUN_ERROR_DEADBAND) {
+    float relative = pitch_control.setpoint_deg - sun_origin_pitch_deg;
+    relative = ClampFloat(relative + SUN_STEP_DEG * pitch_error,
+                          -SUN_TRAVEL_DEG, SUN_TRAVEL_DEG);
+    pitch_control.setpoint_deg = ClampFloat(sun_origin_pitch_deg + relative,
+                                            -89.0f, 89.0f);
+  }
 }
 
 static void Motor_Init(void)
@@ -1153,12 +1254,12 @@ static HAL_StatusTypeDef BMP280_Init(void)
   }
 
   bmp280.chip_id = id;
-  if (BMP280_ReadBytes(
-          BMP280_CALIB_REG,
-          calibration,
-          sizeof(calibration)) != HAL_OK)
+  /* Split the 24-byte calibration read: 3 ms is marginal at 100 kHz. */
+  for (uint8_t offset = 0U; offset < sizeof(calibration); offset += 8U)
   {
-    return HAL_ERROR;
+    if (BMP280_ReadBytes((uint8_t)(BMP280_CALIB_REG + offset),
+                        &calibration[offset], 8U) != HAL_OK)
+      return HAL_ERROR;
   }
 
   bmp280.dig_t1 = ReadLeU16(&calibration[0]);
@@ -1252,7 +1353,16 @@ static HAL_StatusTypeDef BMP280_ReadSample(void)
   pressure_q24_8 = ((pressure_q24_8 + var1_p + var2_p) >> 8)
                  + ((int64_t)bmp280.dig_p7 * 16LL);
 
-  bmp280.pressure_pa = (uint32_t)(pressure_q24_8 >> 8);
+  /* Reject invalid compensated pressure before establishing the origin. */
+  int64_t pressure_pa = pressure_q24_8 >> 8;
+  if (pressure_pa < 30000LL || pressure_pa > 110000LL) return HAL_ERROR;
+  bmp280.pressure_pa = (uint32_t)pressure_pa;
+  /* Relative barometric altitude: first valid pressure defines h=0 m.
+   * Retain the last estimate across missed samples; refresh only on a real
+   * pressure acquisition, independently of telemetry snapshot freshness. */
+  if (!pressure_reference_pa) pressure_reference_pa = bmp280.pressure_pa;
+  relative_altitude_mm = (int32_t)(44330000.0f * (1.0f - powf(
+      (float)bmp280.pressure_pa / (float)pressure_reference_pa, 0.19029495f)));
   bmp280.valid = 1U;
   last_env_sample_ms[0]=HAL_GetTick();
   bmp280.failures = 0U;
@@ -1433,6 +1543,25 @@ static HAL_StatusTypeDef AHT30_ReadMeasurement(void)
 static void SlowSensors_Service(uint32_t now)
 {
   HAL_StatusTypeDef status;
+
+  /* Retry failed sensors independently; do not latch transient faults forever.
+   * At most one initialization is attempted per service pass. */
+  if ((bmp280_status != HAL_OK)
+      && ((uint32_t)(now - last_bmp280_retry_tick) >= ENV_RETRY_PERIOD_MS))
+  {
+    last_bmp280_retry_tick = now;
+    bmp280_status = BMP280_Init();
+    last_bmp280_tick = now;
+    return;
+  }
+  if ((aht30_status != HAL_OK)
+      && ((uint32_t)(now - last_aht30_retry_tick) >= ENV_RETRY_PERIOD_MS))
+  {
+    last_aht30_retry_tick = now;
+    aht30_status = AHT30_Init();
+    last_aht30_tick = now - AHT30_UPDATE_PERIOD_MS;
+    return;
+  }
 
   if ((aht30_status == HAL_OK) && (aht30.measurement_pending != 0U)
       && ((now - aht30.trigger_tick) >= AHT30_MEASUREMENT_TIME_MS))
@@ -2163,6 +2292,7 @@ static UsbCommand_t UsbCommand_Poll(void)
   switch(command.type) {
     case USB_COMMAND_SET_ATTITUDE:memcpy(pending_setpoint_deg,command.values,sizeof(command.values));break;
     case USB_COMMAND_PID:pending_pid_axis=command.axis;pending_pid_enable=command.enabled;break;
+    case USB_COMMAND_PID_VECTOR:for(unsigned i=0;i<3;i++)pending_pid_vector[i]=(uint8_t)command.values[i];break;
     default:break;
   }
   return command.type;
@@ -3418,6 +3548,7 @@ int main(void)
   (void)TelemetryUART_Init();
   MX_USART2_UART_Init();
   GpsUart_Start();
+  SunTracker_InitAdc();
   App_Wait(100);
   I2C1_BusRecover();
   mpu_status = MPU6050_Init(&mpu_who_am_i);
@@ -3548,7 +3679,19 @@ int main(void)
 	          (long)(yaw_control.setpoint_deg * 1000.0f));
 	      TelemetryProtocol_Event((uint8_t *)message, length);
 	    }
-	    else if (usb_command == USB_COMMAND_PID)
+	    else if (usb_command == USB_COMMAND_PID_VECTOR)
+    {
+      if (emergency_stop && (pending_pid_vector[0] || pending_pid_vector[1] || pending_pid_vector[2]))
+      {
+        /* A latched ESTOP cannot be overridden by a PID command. */
+      }
+      else for (unsigned axis=0; axis<MOTOR_AXIS_COUNT; axis++)
+      {
+        pid_enabled[axis]=pending_pid_vector[axis];
+        if (!pid_enabled[axis]) Motor_SetAxisCommand((MotorAxis_t)axis,0);
+      }
+    }
+    else if (usb_command == USB_COMMAND_PID)
 	    {
 	      uint8_t arm_ok=!(pending_pid_enable && emergency_stop);
 	      if(!arm_ok) {
@@ -3587,6 +3730,16 @@ int main(void)
 	    {
 	      system_mode = (usb_command == USB_COMMAND_MODE_CHARGING)
 	          ? SYSTEM_MODE_CHARGING : SYSTEM_MODE_WORKING;
+	      if (system_mode == SYSTEM_MODE_CHARGING) {
+	        Motors_StopAll();
+	        control_mode = CONTROL_MODE_ATTITUDE;
+	        SunTracker_Enter(HAL_GetTick());
+	        pid_enabled[MOTOR_AXIS_ROLL] = 1U;
+	        pid_enabled[MOTOR_AXIS_PITCH] = 1U;
+	        pid_enabled[MOTOR_AXIS_YAW] = 0U;
+	      } else {
+	        sun_valid = 0U;
+	      }
 	      int length = snprintf(
 	          message,
 	          sizeof(message),
@@ -3795,13 +3948,16 @@ int main(void)
 	          * RAD_TO_DEG;
 
 	      float target_deg[3]={roll_control.setpoint_deg,pitch_control.setpoint_deg,yaw_control.setpoint_deg};
+	      SunTracker_Update(now);
+	      target_deg[0] = roll_control.setpoint_deg;
+	      target_deg[1] = pitch_control.setpoint_deg;
 	      /* Mag loss/rejection changes estimator health only. Keep requested PID
 	         enable, target, quaternion, integral and IMU-based feedback intact. */
 	      float body_error[3]={0};
 	      int error_valid=ADCS_AttitudeError(attitude_ekf.q,target_deg,body_error);
 	      float yaw_error=YAW_AXIS_X*body_error[0]+YAW_AXIS_Y*body_error[1]+YAW_AXIS_Z*body_error[2];
 	      uint8_t attitude_mode_enabled = (control_mode == CONTROL_MODE_ATTITUDE) && !emergency_stop && error_valid && fusion_status==HAL_OK
-	          && !control_timing_paused;
+	          && !control_timing_paused && (system_mode != SYSTEM_MODE_CHARGING || sun_valid);
 	      int32_t roll_command = AxisControl_Update(
 	          &roll_control,
 	          attitude_ekf.roll_deg,
@@ -3831,7 +3987,8 @@ int main(void)
 	          YAW_INTEGRAL_LIMIT,
 	          YAW_MOTOR_CONTROL_SIGN,
 	          dt,
-	          attitude_mode_enabled && pid_enabled[MOTOR_AXIS_YAW]);
+	          attitude_mode_enabled && pid_enabled[MOTOR_AXIS_YAW]
+	              && system_mode != SYSTEM_MODE_CHARGING);
 	      attitude_ekf.yaw_rate_dps = yaw_control.rate_dps;
 
 	      if ((control_mode == CONTROL_MODE_WHEEL_SPEED_TEST)
@@ -4049,9 +4206,25 @@ static void App_CommunicationService(uint8_t busy)
       TelemetryProtocol_Event(error,sizeof(error)-1U);
     }
   }
+  /* The HTML may use the STM32 USB CDC COM port. Feed CDC OUT into the
+   * same command parser as USART1; telemetry TX remains CSV on both ports. */
+  for(unsigned pass=0;pass<4;pass++) {
+    uint16_t n=CDC_Read_FS(bytes,sizeof(bytes));
+    if(!n)break;
+    CommandParser_Feed(bytes,n,HAL_GetTick());
+  }
   if(busy) {
     ParsedCommand cmd;
     while(CommandParser_Pop(&cmd)) {
+      if(cmd.type==USB_COMMAND_PID_VECTOR){
+        if (!emergency_stop || !(cmd.values[0] || cmd.values[1] || cmd.values[2]))
+          for(unsigned i=0;i<MOTOR_AXIS_COUNT;i++){
+            pid_enabled[i]=(uint8_t)cmd.values[i];
+            if(!pid_enabled[i])Motor_SetAxisCommand((MotorAxis_t)i,0);
+          }
+        continue;
+      }
+      if(cmd.type==USB_COMMAND_NONE)continue;
       if(cmd.type==USB_COMMAND_PID){
         if(cmd.enabled && emergency_stop){
           const uint8_t reject[]="NACK CMD=PID REASON=ESTOP_ACTIVE\r\n";
@@ -4155,12 +4328,6 @@ static void App_BuildSnapshot(TelemetryData *s)
   s->calibration_source=calibration_from_flash;s->calibration_measured=calibration_measured_flags;
   s->calibration_save_result=(uint8_t)calibration_save_result;
   s->bmp_centi_c=bmp280.temperature_centi_c;s->pressure_pa=bmp280.pressure_pa;
-  static uint32_t altitude_pressure;
-  if(bmp280.valid && bmp280.pressure_pa>10000U && bmp280.pressure_pa!=altitude_pressure) {
-    altitude_pressure=bmp280.pressure_pa;
-    if(!pressure_reference_pa)pressure_reference_pa=bmp280.pressure_pa;
-    relative_altitude_mm=(int32_t)(44330000.0f*(1.0f-powf((float)bmp280.pressure_pa/(float)pressure_reference_pa,0.19029495f)));
-  }
   s->altitude_mm=relative_altitude_mm;s->voltage_mv=ina219.bus_mv;s->current_ma10=ina219.current_ma_x10;s->power_mw=ina219.power_mw;
   s->battery_percent=ina219.valid?(int32_t)ClampFloat((float)(ina219.bus_mv-9600)*100/3000,0,100):-1;
   s->aht_milli_c=aht30.temperature_milli_c;s->humidity_milli=aht30.humidity_milli_percent;

@@ -137,8 +137,45 @@ static UsbCommand_t classify(const char *command,ParsedCommand *out) {
     if ((strcmp(command, "ZERO YAW") == 0)
         || (strcmp(command, "ZERO_YAW") == 0)) return USB_COMMAND_ZERO_YAW;
     if (strcmp(command, "STATUS") == 0) return USB_COMMAND_STATUS;
+    if (strncmp(command, "PID=", 4U) == 0)
+    {
+      const char *cursor = command + 4;
+      for (unsigned i = 0; i < 3U; i++)
+      {
+        if (*cursor != '0' && *cursor != '1') return USB_COMMAND_UNKNOWN;
+        out->values[i] = (float)(*cursor++ - '0');
+        if (i < 2U && *cursor++ != ',') return USB_COMMAND_UNKNOWN;
+      }
+      return *cursor == '\0' ? USB_COMMAND_PID_VECTOR : USB_COMMAND_UNKNOWN;
+    }
+    /* One-shot commands are activated by =1; =0 is an inert release. */
+    const struct {const char *name; UsbCommand_t type;} switches[] = {
+      {"ZERO_YAW",USB_COMMAND_ZERO_YAW},
+      {"MODE,WORKING",USB_COMMAND_MODE_WORKING},
+      {"MODE,CHARGING",USB_COMMAND_MODE_CHARGING},
+      {"ESTOP",USB_COMMAND_ESTOP},
+      {"ESTOP_CLEAR",USB_COMMAND_ESTOP_CLEAR},
+      {"CAL_GYRO",USB_COMMAND_CAL_GYRO},
+      {"CAL_MAG",USB_COMMAND_CAL_MAG},
+      {"CAL_ACCEL_START",USB_COMMAND_CAL_ACCEL_START},
+      {"CAL_ACCEL_CAPTURE",USB_COMMAND_CAL_ACCEL_CAPTURE},
+      {"CAL_ACCEL_CANCEL",USB_COMMAND_CAL_ACCEL_CANCEL}
+    };
+    for (unsigned i = 0; i < sizeof(switches)/sizeof(switches[0]); i++)
+    {
+      size_t n = strlen(switches[i].name);
+      if (strncmp(command,switches[i].name,n) == 0 && command[n] == '=' && (command[n+1] == '0' || command[n+1] == '1') && command[n+2] == '\0')
+      {
+        if (command[n+1] == '1') return switches[i].type;
+        if (command[n+1] == '0') return USB_COMMAND_NONE;
+      }
+    }
     const char *setpoint_text = NULL;
-    if (strncmp(command, "SET_ATTITUDE,", 13U) == 0)
+    if (strncmp(command, "SET_ATTITUDE=", 13U) == 0)
+    {
+      setpoint_text = &command[13];
+    }
+    else if (strncmp(command, "SET_ATTITUDE,", 13U) == 0)
     {
       setpoint_text = &command[13];
     }

@@ -1,24 +1,15 @@
 #ifndef TELEMETRY_PROTOCOL_H
 #define TELEMETRY_PROTOCOL_H
 #include "telemetry_data.h"
-#define TELEMETRY_FIRMWARE_ID "AXIS_FRAME_RP_UART_CFE10_V14"
-/* Wire defaults must match the receiver mission configuration. This project
- * does not link cFE: it serializes a CCSDS v1 telemetry packet explicitly.
- * Header: 6-byte primary + 6-byte time, big endian. Payload: 10 float32.
- * Time is MCU uptime, not synchronized cFE mission epoch time.
- */
-#ifndef TELEMETRY_SENSOR_MSG_ID
-#define TELEMETRY_SENSOR_MSG_ID 0x0881U
-#endif
-#ifndef TELEMETRY_PAYLOAD_BIG_ENDIAN
-#define TELEMETRY_PAYLOAD_BIG_ENDIAN 0
-#endif
-#define TELEMETRY_PERIOD_MS 50U
-#define TELEMETRY_HEADER_BYTES 12U
-#define TELEMETRY_PAYLOAD_BYTES 40U
-#define TELEMETRY_PACKET_BYTES (TELEMETRY_HEADER_BYTES + TELEMETRY_PAYLOAD_BYTES)
 #include <stddef.h>
 #include <stdint.h>
+#define TELEMETRY_FIRMWARE_ID "AXIS_FRAME_RP_USB_UART_ASCII10_V20"
+#define TELEMETRY_PERIOD_MS 10U
+/* Target 100 rows/s; 115200 8N1 allows 11520 ASCII bytes/s.
+ * USB CDC and USART1 115200 8N1; ASCII CSV, CRLF, no header/labels/events.
+ * Mean temperature C, pressure hPa, Roll/Pitch/Yaw deg, current A,
+ * relative altitude m, latitude/longitude deg, bus voltage V.
+ * Six decimals for coordinates, four for current, two for other values. Missing data: 20 (20.00 / 20.000000). */
 void TelemetryProtocol_Init(void);
 void TelemetryProtocol_Service(const TelemetryData *data);
 uint8_t TelemetryProtocol_Event(const uint8_t *data,size_t length);
