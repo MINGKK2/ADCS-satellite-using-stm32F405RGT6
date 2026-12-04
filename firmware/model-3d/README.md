@@ -1,6 +1,6 @@
 # Mô hình 3D minh họa CubeSat
 
-Hai tệp [`cubesat-model.json`](cubesat-model.json) và [`cubesat-model.bin`](cubesat-model.bin) là **mesh tối ưu để hiển thị**, được lưu trong hồ sơ STM32. Metadata ghi kích thước khoảng **153,97 × 173 × 160 mm**, đơn vị mm, nguồn ban đầu là các STL lắp ráp do nhóm cung cấp. Màu hiển thị mang tính minh họa. Mô hình gồm các part, trong đó có part của board WeAct STM32F405RGT6.
+**Kích thước danh định của mẫu thử nghiệm do nhóm cung cấp: 150 × 150 × 150 mm (15 × 15 × 15 cm).** Hai tệp [`cubesat-model.json`](cubesat-model.json) và [`cubesat-model.bin`](cubesat-model.bin) là mesh tối ưu để hiển thị, được lưu trong hồ sơ STM32. Metadata của mesh ghi kích thước bao khoảng **153,97 × 173 × 160 mm**; đây là phạm vi hình học của asset 3D, **không phải kích thước danh định của mẫu**. Nguồn ban đầu là các STL lắp ráp do nhóm cung cấp. Màu hiển thị mang tính minh họa. Mô hình gồm các part, trong đó có part của board WeAct STM32F405RGT6.
 
 **Xem mô hình:** từ thư mục gốc repository, chạy:
 
