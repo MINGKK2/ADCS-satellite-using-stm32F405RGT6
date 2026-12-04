@@ -13,7 +13,7 @@
 | Build, nạp DFU, bảo toàn hiệu chuẩn | [BUILD-AND-FLASH.md](BUILD-AND-FLASH.md) |
 | Telemetry CSV và lệnh điều khiển | [PROTOCOL.md](PROTOCOL.md) |
 | Mô hình 3D minh họa | [model-3d/README.md](model-3d/README.md) |
-| Logic bốn quang trở CHARGING | [docs/SUN-TRACKER-CHARGING.md](../docs/SUN-TRACKER-CHARGING.md) |
+| Logic bốn quang trở CHARGING | [SUN-TRACKER-CHARGING.md](SUN-TRACKER-CHARGING.md) |
 
 ## Cấu trúc source
 
@@ -35,9 +35,9 @@ firmware/
 └─ model-3d/                             Mesh CubeSat dùng để minh họa
 ```
 
-`Core/Src/main.c` thực hiện phần lớn logic ứng dụng. `TelemetryProtocol_Service()` trong `telemetry_protocol.c` phát cùng một dòng CSV qua USART1 và USB CDC; `CommandParser_Feed()` nhận lệnh ASCII. Các file trong `../docs/` và `../artifacts/` chứa lịch sử V4–V14; không lấy chúng làm đặc tả giao thức V20 hiện tại.
+`Core/Src/main.c` thực hiện phần lớn logic ứng dụng. `TelemetryProtocol_Service()` trong `telemetry_protocol.c` phát cùng một dòng CSV qua USART1 và USB CDC; `CommandParser_Feed()` nhận lệnh ASCII. Các bản V4–V14 còn trong lịch sử Git không phải đặc tả giao thức hiện tại.
 
-Full build Debug với `tools/build-stable.ps1` đã chạy thành công khi soạn tài liệu. Các script test `tools/test-stable.ps1` và `tools/test-current-uart.ps1` vẫn chứa ca kiểm thử giao thức/lệnh V14 nên hiện lỗi biên dịch với V20; cần cập nhật test trước khi dùng chúng làm cổng kiểm chứng cho release. Chưa có phép thử phần cứng trong đợt này.
+Full build Debug với `tools/build-stable.ps1` đã chạy thành công khi soạn tài liệu. [`tools/test-firmware.ps1`](../tools/test-firmware.ps1) chạy các ca kiểm thử host còn phù hợp với source hiện tại và kiểm tra ELF khi đã build. Bộ test V14 không còn trong cây tệp hiện tại; chưa có phép thử phần cứng trong đợt này.
 
 ## Chức năng hiện có trong mã
 

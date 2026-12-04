@@ -1,6 +1,6 @@
 # Raspberry Pi 3B — khu vực chờ source
 
-Thư mục này dành cho nhóm phụ trách phần chạy trên Raspberry Pi 3B, gồm cầu nối truyền thông và các app cFS nếu thực sự nằm trong bản triển khai. **Chưa đưa source Pi, service file hoặc khóa mã hóa vào đợt công bố STM32 này.** `radio/` ở gốc repo không thay thế source Pi.
+Thư mục này dành cho nhóm phụ trách phần chạy trên Raspberry Pi 3B, gồm cầu nối truyền thông và các app cFS nếu thực sự nằm trong bản triển khai. **Chưa đưa source Pi, service file hoặc khóa mã hóa vào đợt công bố STM32 này.** Mã ESP/radio thử nghiệm cũ đã được dọn khỏi cây tệp hiện tại.
 
 Khi nhận source, người phụ trách bổ sung:
 

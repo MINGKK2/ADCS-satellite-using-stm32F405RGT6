@@ -1,6 +1,6 @@
 # Ground Control — khu vực chờ source
 
-Thư mục này dành cho nhóm phụ trách Ground Control (GC). **Chưa đưa source GC vào đợt công bố STM32 này.** `viewer/` ở gốc repo là công cụ xem/di sản đang có, không được mặc định là bản GC sẽ bàn giao.
+Thư mục này dành cho nhóm phụ trách Ground Control (GC). **Chưa đưa source GC vào đợt công bố STM32 này.** Viewer thử nghiệm cũ đã được dọn khỏi cây tệp hiện tại để người phụ trách nhập đúng bản GC cần bàn giao.
 
 Khi nhận source, người phụ trách bổ sung:
 

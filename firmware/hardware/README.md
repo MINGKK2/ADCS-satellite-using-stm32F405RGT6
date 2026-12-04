@@ -48,7 +48,7 @@ Sơ đồ trên thể hiện **quan hệ tín hiệu**, không xác nhận một
 
 ### Vị trí quang trở
 
-Nhìn vào mặt vách chữ thập: **trên trái PC2**, **trên phải PC3**, **dưới trái PC0**, **dưới phải PC1**. Source dùng `SUN_BRIGHTER_HIGH=0`, tức sáng hơn làm giá trị ADC thấp hơn. Xem [logic CHARGING](../../docs/SUN-TRACKER-CHARGING.md). Đây là quy ước lắp đặt đã khai báo trong mã/tài liệu, cần xác nhận lại chiều motor trên cấu hình cơ khí thực tế.
+Nhìn vào mặt vách chữ thập: **trên trái PC2**, **trên phải PC3**, **dưới trái PC0**, **dưới phải PC1**. Source dùng `SUN_BRIGHTER_HIGH=0`, tức sáng hơn làm giá trị ADC thấp hơn. Xem [logic CHARGING](../SUN-TRACKER-CHARGING.md). Đây là quy ước lắp đặt đã khai báo trong mã/tài liệu, cần xác nhận lại chiều motor trên cấu hình cơ khí thực tế.
 
 ## Hồ sơ điện còn thiếu trước khi gọi là sơ đồ chế tạo
 
